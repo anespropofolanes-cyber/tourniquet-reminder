@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>止血帶移除提醒</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+:root{
+  --bg:#0a0f1e;--surface:#111827;--border:#1e2d45;
+  --teal:#00d4b4;--teal-glow:rgba(0,212,180,0.15);
+  --amber:#f59e0b;--red:#ef4444;--red-glow:rgba(239,68,68,0.2);
+  --text:#e2e8f0;--muted:#64748b;
+  --mono:'DM Mono',monospace;--sans:'Noto Sans TC',sans-serif;
+}
+html,body{height:100%;overflow:hidden;}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);}
+body::before{
+  content:'';position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(0,212,180,0.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,212,180,0.04) 1px,transparent 1px);
+  background-size:40px 40px;pointer-events:none;z-index:0;
+}
+.screen{display:none;position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;z-index:1;}
+.screen.active{display:block;}
+.inner{
+  min-height:100vh;min-height:-webkit-fill-available;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:40px 24px calc(56px + env(safe-area-inset-bottom));
+  text-align:center;animation:fadeUp 0.35s ease both;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+.idle-icon{
+  width:88px;height:88px;border:2px solid var(--teal);border-radius:22px;
+  display:flex;align-items:center;justify-content:center;font-size:42px;
+  margin-bottom:20px;box-shadow:0 0 40px var(--teal-glow);
+  animation:glowPulse 3s ease-in-out infinite;
+}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 30px var(--teal-glow)}50%{box-shadow:0 0 60px rgba(0,212,180,0.3)}}
+.idle-title{font-size:1.4rem;font-weight:900;color:var(--teal);margin-bottom:6px;}
+.idle-sub{font-size:0.88rem;color:var(--muted);line-height:1.6;margin-bottom:20px;}
+.music-tag{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  padding:8px 14px;font-size:0.78rem;font-family:var(--mono);color:var(--teal);margin-bottom:16px;
+}
+.ios-tip{
+  width:100%;max-width:320px;
+  background:#1a1a2e;border:1px solid #f59e0b44;border-radius:12px;
+  padding:12px 16px;font-size:0.78rem;color:var(--amber);
+  font-family:var(--mono);line-height:1.7;margin-bottom:20px;text-align:left;
+}
+.time-label{font-size:0.78rem;color:var(--muted);font-family:var(--mono);margin-bottom:12px;}
+.time-selector{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:16px;}
+.time-chip{
+  padding:10px 18px;border-radius:30px;border:1.5px solid var(--border);
+  background:var(--surface);color:var(--muted);
+  font-family:var(--mono);font-size:0.9rem;cursor:pointer;transition:all 0.18s;
+}
+.time-chip.selected{border-color:var(--teal);color:var(--teal);background:var(--teal-glow);}
+.start-btn{
+  background:var(--teal);color:var(--bg);border:none;border-radius:16px;
+  padding:20px 0;font-family:var(--sans);font-size:1.15rem;font-weight:900;
+  cursor:pointer;letter-spacing:0.04em;
+  box-shadow:0 0 30px rgba(0,212,180,0.35);
+  width:100%;max-width:320px;margin-top:4px;transition:transform 0.15s;
+}
+.start-btn:active{transform:scale(0.96);}
+
+.status-bar{
+  display:flex;justify-content:space-between;align-items:center;
+  width:100%;max-width:320px;margin-bottom:28px;
+  padding:10px 16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;
+}
+.status-live{display:flex;align-items:center;gap:8px;font-size:0.78rem;font-family:var(--mono);color:var(--teal);}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--teal);animation:blink 1.4s ease-in-out infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+.status-time{font-size:0.72rem;font-family:var(--mono);color:var(--muted);}
+.ring-wrap{position:relative;width:200px;height:200px;margin-bottom:24px;}
+.ring-svg{width:200px;height:200px;transform:rotate(-90deg);}
+.ring-bg{fill:none;stroke:var(--border);stroke-width:9;}
+.ring-arc{fill:none;stroke:var(--teal);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset 1s linear,stroke 0.6s;}
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.count-num{font-family:var(--mono);font-size:2.8rem;font-weight:500;color:var(--teal);line-height:1;transition:color 0.5s;}
+.count-unit{font-size:0.72rem;color:var(--muted);font-family:var(--mono);margin-top:4px;letter-spacing:0.1em;}
+.alert-at{font-size:0.82rem;color:var(--muted);font-family:var(--mono);margin-bottom:24px;}
+.alert-at span{color:var(--teal);}
+.cancel-btn{
+  background:transparent;border:1px solid var(--border);color:var(--muted);
+  border-radius:10px;padding:13px 0;font-family:var(--sans);font-size:0.9rem;
+  cursor:pointer;width:100%;max-width:320px;transition:background 0.15s;
+}
+.cancel-btn:active{background:var(--surface);}
+
+#screenAlert{background:var(--bg);}
+.alert-bg{position:fixed;inset:0;background:radial-gradient(ellipse at center,rgba(239,68,68,0.14) 0%,transparent 68%);animation:rPulse 0.85s ease-in-out infinite;pointer-events:none;}
+@keyframes rPulse{0%,100%{opacity:0.5}50%{opacity:1}}
+.alert-icon{
+  width:110px;height:110px;border-radius:50%;border:3px solid var(--red);
+  display:flex;align-items:center;justify-content:center;font-size:52px;
+  margin-bottom:22px;box-shadow:0 0 60px var(--red-glow);
+  animation:aBounce 0.55s ease-in-out infinite alternate;
+}
+@keyframes aBounce{from{transform:scale(1)}to{transform:scale(1.07)}}
+.alert-title{font-size:2rem;font-weight:900;color:var(--red);margin-bottom:8px;}
+.alert-body{font-size:1rem;color:var(--text);line-height:1.6;margin-bottom:6px;}
+.alert-time{font-size:0.8rem;color:var(--muted);font-family:var(--mono);margin-bottom:36px;}
+.confirm-btn{
+  background:var(--red);color:white;border:none;border-radius:16px;padding:22px 0;
+  font-family:var(--sans);font-size:1.15rem;font-weight:900;cursor:pointer;
+  width:100%;max-width:320px;transition:transform 0.15s;
+  animation:cPulse 1.6s ease-in-out infinite;
+}
+@keyframes cPulse{0%,100%{box-shadow:0 0 28px var(--red-glow)}50%{box-shadow:0 0 55px rgba(239,68,68,0.45)}}
+.confirm-btn:active{transform:scale(0.96);}
+
+.done-icon{font-size:72px;margin-bottom:18px;animation:popIn 0.4s cubic-bezier(0.175,0.885,0.32,1.275);}
+@keyframes popIn{from{transform:scale(0)}to{transform:scale(1)}}
+.done-title{font-size:1.6rem;font-weight:900;color:var(--teal);margin-bottom:8px;}
+.done-sub{font-size:0.85rem;color:var(--muted);font-family:var(--mono);margin-bottom:32px;line-height:1.6;}
+.reset-btn{
+  background:var(--surface);border:1.5px solid var(--teal);color:var(--teal);
+  border-radius:14px;padding:16px 0;font-family:var(--sans);font-size:1rem;font-weight:700;
+  cursor:pointer;width:100%;max-width:320px;transition:background 0.15s;
+}
+.reset-btn:active{background:var(--teal-glow);}
+</style>
+</head>
+<body>
+
+<!-- mp3 放在同一個資料夾，用相對路徑，iOS 最穩定 -->
+<audio id="alertAudio" preload="auto" src="silk-in-the-air.mp3"></audio>
+
+<!-- IDLE -->
+<div class="screen active" id="screenIdle">
+  <div class="inner">
+    <div class="idle-icon">💉</div>
+    <div class="idle-title">止血帶移除提醒</div>
+    <div class="idle-sub">點滴置放後啟動計時<br>時間到自動播放提醒音樂</div>
+    <div class="music-tag">🎵 silk-in-the-air.mp3</div>
+    <div class="ios-tip">
+      ⚠️ iPhone 注意事項<br>
+      · 左側靜音撥桿勿撥到橘色<br>
+      · 音量請先調大再開始計時
+    </div>
+    <div class="time-label">設定提醒時間</div>
+    <div class="time-selector">
+      <div class="time-chip" onclick="selectTime(this,1)">1 分鐘</div>
+      <div class="time-chip selected" onclick="selectTime(this,5)">5 分鐘</div>
+      <div class="time-chip" onclick="selectTime(this,10)">10 分鐘</div>
+      <div class="time-chip" onclick="selectTime(this,15)">15 分鐘</div>
+    </div>
+    <button class="start-btn" onclick="startCountdown()">▶ 開始計時</button>
+  </div>
+</div>
+
+<!-- COUNTDOWN -->
+<div class="screen" id="screenCount">
+  <div class="inner">
+    <div class="status-bar">
+      <div class="status-live"><div class="dot"></div>計時中</div>
+      <div class="status-time" id="startTimeLabel">—</div>
+    </div>
+    <div class="ring-wrap">
+      <svg class="ring-svg" viewBox="0 0 200 200">
+        <circle class="ring-bg" cx="100" cy="100" r="86"/>
+        <circle class="ring-arc" id="ringArc" cx="100" cy="100" r="86"/>
+      </svg>
+      <div class="ring-center">
+        <div class="count-num" id="countNum">05:00</div>
+        <div class="count-unit">剩餘時間</div>
+      </div>
+    </div>
+    <div class="alert-at">提醒時間 <span id="alertAtLabel">—</span></div>
+    <button class="cancel-btn" onclick="cancelCountdown()">✕ 取消計時</button>
+  </div>
+</div>
+
+<!-- ALERT -->
+<div class="screen" id="screenAlert">
+  <div class="alert-bg"></div>
+  <div class="inner">
+    <div class="alert-icon">⚠️</div>
+    <div class="alert-title">移除止血帶！</div>
+    <div class="alert-body">請立即確認並移除止血帶</div>
+    <div class="alert-time" id="alertTimeLabel">—</div>
+    <button class="confirm-btn" onclick="confirmRemoval()">✓ 已移除止血帶</button>
+  </div>
+</div>
+
+<!-- DONE -->
+<div class="screen" id="screenDone">
+  <div class="inner">
+    <div class="done-icon">✅</div>
+    <div class="done-title">確認完成</div>
+    <div class="done-sub" id="doneTimeLabel">確認移除時間：—</div>
+    <button class="reset-btn" onclick="goIdle()">← 返回主畫面</button>
+  </div>
+</div>
+
+<script>
+const audio = document.getElementById('alertAudio');
+const arc   = document.getElementById('ringArc');
+const CIRC  = 2 * Math.PI * 86;
+arc.style.strokeDasharray  = CIRC;
+arc.style.strokeDashoffset = 0;
+
+let totalSec  = 300;
+let remainSec = 300;
+let ticker    = null;
+
+function fmtSec(s){
+  return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+}
+function fmtClock(d){
+  return d.getHours().toString().padStart(2,'0')+':'+
+         d.getMinutes().toString().padStart(2,'0')+':'+
+         d.getSeconds().toString().padStart(2,'0');
+}
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function selectTime(el,min){
+  document.querySelectorAll('.time-chip').forEach(c=>c.classList.remove('selected'));
+  el.classList.add('selected');
+  totalSec = min*60;
+}
+
+function startCountdown(){
+  // iOS 解鎖音訊：在用戶點擊當下 play→pause
+  audio.play().then(()=>{ audio.pause(); audio.currentTime=0; }).catch(()=>{});
+
+  remainSec = totalSec;
+  const now   = new Date();
+  const alert = new Date(now.getTime()+totalSec*1000);
+  document.getElementById('startTimeLabel').textContent = fmtClock(now);
+  document.getElementById('alertAtLabel').textContent   = fmtClock(alert);
+  document.getElementById('countNum').textContent       = fmtSec(remainSec);
+  document.getElementById('countNum').style.color       = 'var(--teal)';
+  arc.style.stroke           = 'var(--teal)';
+  arc.style.strokeDashoffset = 0;
+  show('screenCount');
+
+  ticker = setInterval(()=>{
+    remainSec--;
+    document.getElementById('countNum').textContent = fmtSec(remainSec);
+    arc.style.strokeDashoffset = CIRC*(1-remainSec/totalSec);
+    if(remainSec<=30){
+      arc.style.stroke='var(--red)';
+      document.getElementById('countNum').style.color='var(--red)';
+    }else if(remainSec<=60){
+      arc.style.stroke='var(--amber)';
+      document.getElementById('countNum').style.color='var(--amber)';
+    }
+    if(remainSec<=0){ clearInterval(ticker); ticker=null; triggerAlert(alert); }
+  },1000);
+}
+
+function cancelCountdown(){
+  if(ticker){ clearInterval(ticker); ticker=null; }
+  goIdle();
+}
+
+function triggerAlert(alertTime){
+  document.getElementById('alertTimeLabel').textContent='計時結束：'+fmtClock(alertTime);
+  show('screenAlert');
+  audio.currentTime=0;
+  audio.loop=true;
+  audio.play().catch(e=>console.warn('play error:',e));
+  if('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(()=>{});
+}
+
+function confirmRemoval(){
+  audio.pause(); audio.currentTime=0;
+  document.getElementById('doneTimeLabel').textContent='確認移除時間：'+fmtClock(new Date());
+  show('screenDone');
+}
+
+function goIdle(){
+  audio.pause(); audio.currentTime=0;
+  if(ticker){ clearInterval(ticker); ticker=null; }
+  arc.style.stroke='var(--teal)';
+  arc.style.strokeDashoffset=0;
+  show('screenIdle');
+}
+</script>
+</body>
+</html>
